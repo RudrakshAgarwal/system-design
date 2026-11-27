@@ -1,6 +1,21 @@
 server:
   port: 8083
 
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+
+springdoc:
+  swagger-ui:
+    persistAuthorization: true
+    displayRequestDuration: true
+    operationsSorter: alpha
+
 spring:
   application:
     name: payment-service
@@ -9,12 +24,12 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: http://localhost:8180/realms/airline-realm
-          jwk-set-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
+          jwk-set-uri: ${KEYCLOAK_JWK_URI:http://localhost:8180/realms/airline-realm/protocol/openid-connect/certs}
 
   datasource:
-    url: jdbc:mysql://localhost:3306/payment_service_db?createDatabaseIfNotExist=true
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:mysql://localhost:3307/payment_service_db?createDatabaseIfNotExist=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
 
   jpa:
     hibernate:
@@ -51,5 +66,5 @@ spring:
 
 razorpay:
   key:
-    id: ${RAZORPAY_API_KEY}
-    secret: ${RAZORPAY_API_SECRET}
+    id: ${RAZORPAY_KEY_ID}
+    secret: ${RAZORPAY_KEY_SECRET}

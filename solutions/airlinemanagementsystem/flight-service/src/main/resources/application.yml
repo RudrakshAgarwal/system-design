@@ -1,6 +1,21 @@
 server:
   port: 8081
 
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+
+springdoc:
+  swagger-ui:
+    persistAuthorization: true
+    displayRequestDuration: true
+    operationsSorter: alpha
+
 spring:
   application:
     name: flight-service
@@ -8,15 +23,13 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # This URL must match the 'iss' field in the token exactly
           issuer-uri: http://localhost:8180/realms/airline-realm
-          # URL to fetch the Public Key for signature validation
-          jwk-set-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
+          jwk-set-uri: ${KEYCLOAK_JWK_URI:http://localhost:8180/realms/airline-realm/protocol/openid-connect/certs}
 
   datasource:
-    url: jdbc:mysql://localhost:3306/flight_service_db?createDatabaseIfNotExist=true
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:mysql://localhost:3307/flight_service_db?createDatabaseIfNotExist=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -53,25 +66,25 @@ resilience4j:
   circuitbreaker:
     instances:
       redisSearch:
-        registerHealthMap: true
+        registerHealthIndicator: true
         slidingWindowSize: 5
         permittedNumberOfCallsInHalfOpenState: 3
         failureRateThreshold: 50
         waitDurationInOpenState: 5s
       flakyFly:
         registerHealthIndicator: true
-        slidingWindowSize: 5               # Look at the last 5 calls
+        slidingWindowSize: 5
         permittedNumberOfCallsInHalfOpenState: 2
-        failureRateThreshold: 50           # Open if 50% or more fail
-        waitDurationInOpenState: 10s       # Wait 10 seconds before trying again
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
       slowJet:
         registerHealthIndicator: true
         slidingWindowSize: 5
         permittedNumberOfCallsInHalfOpenState: 2
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
-        slowCallRateThreshold: 100         # Open if 100% of calls in the window are slow
-        slowCallDurationThreshold: 2s      # Any call taking > 2 seconds is marked as a "slow call"
+        slowCallRateThreshold: 100
+        slowCallDurationThreshold: 2s
 
 amadeus:
   api:

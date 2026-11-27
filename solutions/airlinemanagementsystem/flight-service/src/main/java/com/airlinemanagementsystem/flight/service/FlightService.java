@@ -55,6 +55,12 @@ public class FlightService {
         return flightRepository.findAll();
     }
 
+    @Transactional(readOnly = true)
+    public Flight getFlightById(Long flightId) {
+        return flightRepository.findById(flightId)
+                .orElseThrow(() -> new FlightNotFoundException(flightId));
+    }
+
     @Transactional
     public Flight updateFlightStatus(Long flightId, FlightStatus newStatus) {
         log.info("Updating flight {} status to {}", flightId, newStatus);
