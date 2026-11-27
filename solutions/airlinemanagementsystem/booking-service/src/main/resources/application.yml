@@ -1,6 +1,21 @@
 server:
   port: 8082
 
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+
+springdoc:
+  swagger-ui:
+    persistAuthorization: true
+    displayRequestDuration: true
+    operationsSorter: alpha
+
 spring:
   application:
     name: booking-service
@@ -8,15 +23,13 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # This URL must match the 'iss' field in the token exactly
           issuer-uri: http://localhost:8180/realms/airline-realm
-          # URL to fetch the Public Key for signature validation
-          jwk-set-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
+          jwk-set-uri: ${KEYCLOAK_JWK_URI:http://localhost:8180/realms/airline-realm/protocol/openid-connect/certs}
 
   datasource:
-    url: jdbc:mysql://localhost:3306/booking_service_db?createDatabaseIfNotExist=true
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:mysql://localhost:3307/booking_service_db?createDatabaseIfNotExist=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:

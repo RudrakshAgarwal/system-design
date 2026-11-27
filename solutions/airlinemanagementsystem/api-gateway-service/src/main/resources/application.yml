@@ -1,6 +1,8 @@
 server:
   port: 8080
 
+
+
 spring:
   application:
     name: api-gateway-service
@@ -14,7 +16,7 @@ spring:
             authorization-uri: http://localhost:8180/realms/airline-realm/protocol/openid-connect/auth
             token-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/token
             user-info-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/userinfo
-            jwk-set-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
+            jwk-set-uri: ${KEYCLOAK_JWK_URI:http://localhost:8180/realms/airline-realm/protocol/openid-connect/certs}
             user-name-attribute: preferred_username
         registration:
           airline-client-oidc:
@@ -26,17 +28,16 @@ spring:
             scope: openid, profile, email, roles
       resourceserver:
         jwt:
-          issuer-uri: http://airline-keycloak:8080/realms/airline-realm
-          jwk-set-uri: http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
+          issuer-uri: http://localhost:8180/realms/airline-realm
+          jwk-set-uri: ${KEYCLOAK_JWK_URI:http://localhost:8180/realms/airline-realm/protocol/openid-connect/certs}
 
   # --- GATEWAY ROUTING CONFIGURATION ---
   cloud:
     gateway:
-      # Global CORS: Allows your Frontend (React/Angular) to call the Gateway
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOrigins: "http://localhost:3000" # Update this to your Frontend URL
+            allowedOrigins: "http://localhost:3000"
             allowedMethods:
               - GET
               - POST
@@ -46,15 +47,10 @@ spring:
             allowedHeaders: "*"
             allowCredentials: true
 
-      # Default Filters applied to ALL routes
       default-filters:
-        # TokenRelay: Extracts the JWT from the browser session and passes it
-        # as a 'Authorization: Bearer <token>' header to downstream services.
         - TokenRelay
 
-      # --- ROUTES ---
       routes:
-        # Search Service
         - id: search-service
           uri: http://search-service:8084
           predicates:
@@ -62,7 +58,6 @@ spring:
           filters:
             - RemoveRequestHeader=Cookie
 
-        # Flight Service
         - id: flight-service
           uri: http://flight-service:8081
           predicates:
@@ -70,25 +65,24 @@ spring:
           filters:
             - RemoveRequestHeader=Cookie
 
-        # Booking Service
         - id: booking-service
           uri: http://booking-service:8082
           predicates:
             - Path=/api/v1/bookings/**, /api/v1/luggage/**
 
-        # Payment Service
         - id: payment-service
           uri: http://payment-service:8083
           predicates:
             - Path=/api/v1/payments/**
 
-      # Timeouts (Resilience)
       httpclient:
-        connect-timeout: 2000 # 2 seconds to connect
-        response-timeout: 5s  # 5 seconds to wait for response
+        connect-timeout: 2000
+        response-timeout: 5s
 
-# --- ACTUATOR (Health Checks) ---
 management:
+  tracing:
+    sampling:
+      probability: 1.0
   endpoints:
     web:
       exposure:
@@ -97,8 +91,9 @@ management:
     health:
       show-details: always
 
-# --- LOGGING ---
 logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
   level:
     root: INFO
     org.springframework.cloud.gateway: INFO

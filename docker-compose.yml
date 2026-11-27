@@ -10,13 +10,9 @@ services:
     platform: linux/amd64
     container_name: airline-mysql
     ports:
-      - "3307:3306"  # <-- CHANGED THIS LINE TO 3307
+      - "3307:3306"
     environment:
       MYSQL_ROOT_PASSWORD: root
-      SPRING_JPA_SHOW_SQL: true
-      SPRING_JPA_PROPERTIES_HIBERNATE_FORMAT_SQL: true
-      logging.level.org.hibernate.SQL: DEBUG
-      logging.level.org.hibernate.type.descriptor.sql.BasicBinder: TRACE
     command: --init-file /docker-entrypoint-initdb.d/init.sql
     volumes:
       - ./mysql-init:/docker-entrypoint-initdb.d
@@ -24,7 +20,7 @@ services:
     networks:
       - airline-network
     healthcheck:
-      test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost", "-u", "root", "-proot"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -75,7 +71,7 @@ services:
       timeout: 10s
       retries: 10
 
-  # --- MICROSERVICES (Updated to use 'admin' user) ---
+  # --- MICROSERVICES ---
 
   flight-service:
     build: ./solutions/airlinemanagementsystem/flight-service
@@ -91,6 +87,7 @@ services:
       - SPRING_DATA_REDIS_HOST=redis
       - AMADEUS_TEST_API_KEY=${AMADEUS_TEST_API_KEY}
       - AMADEUS_TEST_API_SECRET=${AMADEUS_TEST_API_SECRET}
+      - KEYCLOAK_JWK_URI=http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
     depends_on:
       mysql:
         condition: service_healthy
@@ -111,6 +108,9 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
       - FLIGHT_SERVICE_URL=http://flight-service:8081
+      - EMAIL_ID=${EMAIL_ID}
+      - EMAIL_APP_PASSWORD=${EMAIL_APP_PASSWORD}
+      - KEYCLOAK_JWK_URI=http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
     depends_on:
       mysql:
         condition: service_healthy
@@ -132,10 +132,13 @@ services:
       - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME}
       - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD}
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
-      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-rzp_test_123}
-      - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-secret}
+      - RAZORPAY_API_KEY=${RAZORPAY_KEY_ID:-rzp_test_123}
+      - RAZORPAY_API_SECRET=${RAZORPAY_KEY_SECRET:-secret}
       - EMAIL_ID=${EMAIL_ID}
       - EMAIL_APP_PASSWORD=${EMAIL_APP_PASSWORD}
+      - KEYCLOAK_JWK_URI=http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
+      - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-rzp_test_123}
+      - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-secret}
     depends_on:
       mysql:
         condition: service_healthy
@@ -151,6 +154,7 @@ services:
       - "8080:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=docker
+      - KEYCLOAK_JWK_URI=http://airline-keycloak:8080/realms/airline-realm/protocol/openid-connect/certs
     depends_on:
       - flight-service
       - booking-service
@@ -175,7 +179,8 @@ services:
     networks:
       - airline-network
 
-  # Keep Keycloak configs as they were...
+  # --- IDENTITY (KEYCLOAK) ---
+
   keycloak-db:
     image: postgres:15
     container_name: keycloak-postgres
@@ -188,7 +193,6 @@ services:
     networks:
       - airline-network
 
-  # Keycloak (Identity Server)
   keycloak:
     image: quay.io/keycloak/keycloak:23.0.0
     container_name: airline-keycloak
@@ -205,6 +209,7 @@ services:
       KC_HOSTNAME_STRICT: "false"
       KC_HOSTNAME_STRICT_HTTPS: "false"
       KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
       KC_PROXY: edge
     ports:
       - "8180:8080"
@@ -215,10 +220,12 @@ services:
     networks:
       - airline-network
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8080/health/ready" ]
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080; echo -e 'GET /health/ready HTTP/1.1\r\nhost: localhost\r\nConnection: close\r\n\r\n' >&3; grep -q '200 OK' <&3"]
       interval: 10s
       timeout: 5s
       retries: 15
+
+  # --- OBSERVABILITY & SEARCH ---
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
@@ -232,7 +239,7 @@ services:
     networks:
       - airline-network
     healthcheck:
-      test: [ "CMD-SHELL", "curl -s -f http://localhost:9200 || exit 1" ]
+      test: ["CMD-SHELL", "curl -s -f http://localhost:9200 || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -246,6 +253,29 @@ services:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
     depends_on:
       - elasticsearch
+    networks:
+      - airline-network
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - airline-network
+
+  grafana:
+    image: grafana/grafana:12.4.1
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    depends_on:
+      - loki
     networks:
       - airline-network
 

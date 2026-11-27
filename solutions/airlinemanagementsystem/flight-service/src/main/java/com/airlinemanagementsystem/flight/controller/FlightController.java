@@ -53,9 +53,9 @@ public class FlightController {
         return ResponseEntity.ok(flightService.getAllFlights());
     }
 
-    @Operation(summary = "Get all scheduled flights")
-    @GetMapping
-    public ResponseEntity<List<Flight>> getAllFlightsByFlightId() {
-        return ResponseEntity.ok(flightService.getAllFlights());
+    @Operation(summary = "Get flight by ID")
+    @GetMapping("/{flightId}")
+    public ResponseEntity<Flight> getFlightById(@PathVariable Long flightId) {
+        return ResponseEntity.ok(flightService.getFlightById(flightId));
     }
 }
